@@ -1,0 +1,5 @@
+<Bindings>
+  <Binding name="JADEBAGS548_TOGGLE" header="JADEBAGS548">JadeBags.API.Toggle()</Binding>
+  <Binding name="JADEBAGS_BANK">JadeBags.CallbackRegistry:TriggerEvent("BankToggle")</Binding>
+  <Binding name="JADEBAGS_SEARCH">JadeBags.CallbackRegistry:TriggerEvent("QuickSearch")</Binding>
+</Bindings>

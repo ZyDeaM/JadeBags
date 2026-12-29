@@ -1,0 +1,28 @@
+## Interface: 50400
+## Title: |cff70dfbdJadeBags|r
+## Author: ZyDeaM
+## Notes: Local inventory, character records and bank views for WoW 5.4.8
+## Version: 0.11.1
+## OptionalDeps: Pawn, ElvUI
+## SavedVariables: JADEBAGS_548_CONFIG, JADELEDGER_548_CONFIG, JADELEDGER_548_DATA, JADELEDGER_548_SUMMARIES
+## SavedVariablesPerCharacter: JADEBAGS_548_PROFILE, JADEBAGS_548_LOCKS
+Start.lua
+Ledger.lua
+Records.lua
+Search\Terms.lua
+Search\Query.lua
+Search\Binding.lua
+Tracking.lua
+Text.lua
+Profiles.lua
+Arrange.lua
+Skin.lua
+Sorting\Move.lua
+Views.lua
+Slots.lua
+Window.lua
+MoneyDisplay.lua
+Panels.lua
+Toolbar.lua
+Controls.lua
+Options.lua
