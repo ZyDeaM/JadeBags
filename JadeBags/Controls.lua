@@ -1,7 +1,7 @@
 local _,B=...
 local S,W,A=JadeLedger,B.window,B.api
 local trigger=CreateFrame("Button","JadeBags548Toggle",UIParent)
-local auto,delayedKeys
+local auto,delayedKeys,bagSession
 -- Keep the Blizzard drag/drop path intact. Only redirect a normal open after it succeeds.
 local function hookBag(button,id)
   if not button then return end
@@ -9,7 +9,13 @@ local function hookBag(button,id)
     if not B.cfg or not B.cfg.keys or InCombatLockdown() or IsModifiedClick() then return end
     if IsBagOpen(id) and not GetCursorInfo() then
       CloseBag(id)
-      if W:IsShown() then W:Hide() else B.Show("bags",nil,"",true) end
+      if W:IsShown() then
+        -- CloseBag already played the native close sound.
+        bagSession=nil
+        W:Hide()
+      else
+        B.Show("bags",nil,"",true)
+      end
     end
   end)
 end
@@ -33,9 +39,10 @@ function B.Show(source,owner,query,nativeOpen)
   B.silent=true
   if B.source~=(source or "bags") or query~=nil then B.edit:SetText(query or "") end
   B.silent=false
-  -- ContainerFrame_OnShow already plays the opening sound for native bags.
-  if not W:IsShown() and (source or "bags")=="bags" and not nativeOpen then
-    PlaySound("igBackPackOpen")
+  if not W:IsShown() then
+    -- Pair sounds across view changes. Native buttons already play the opening sound.
+    bagSession=(source or "bags")=="bags"
+    if bagSession and not nativeOpen then PlaySound("igBackPackOpen") end
   end
   W:Show()
   B.SetSource(source or "bags",owner or A.GetCurrentCharacter())
@@ -84,7 +91,11 @@ end)
 S.CallbackRegistry:RegisterCallback("Close548",function(area)
   if auto==area then W:Hide() auto=nil else B.Refresh() end
 end)
-W:HookScript("OnHide",function() auto=nil end)
+W:HookScript("OnHide",function(self)
+  if self:IsShown() then return end -- Only the parent was hidden (Alt-Z).
+  if bagSession then PlaySound("igBackPackClose") end
+  bagSession,auto=nil,nil
+end)
 local function switch(source)
   if W:IsShown() and B.source==source then W:Hide() else B.Show(source,nil,"") end
 end
