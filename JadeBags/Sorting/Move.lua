@@ -25,10 +25,10 @@ local function snapshot(ids)
         local v
         if tex or itemID or link then
           link=link or GetContainerItemLink(id,slot)
-          if not link or not itemID or not n or n<1 then return nil,L.pending end
+          if not link or not n or n<1 then return nil,L.pending,id,slot end
           v={itemLink=link,itemCount=n,itemID=itemID,quality=q}
           JadeLedger.Search.GetClassSubClass(v)
-          if not v.stack then return nil,L.pending end
+          if not v.itemID or not v.stack then return nil,L.pending,id,slot end
         end
         slots[#slots+1]={bag=id,slot=slot,expected=v,planned=v,round=0}
       end
@@ -152,9 +152,13 @@ local function step(_,elapsed)
   if t.delay>0 then return end
   t.delay=.025
   if not t.rounds then
-    local slots,sizes=snapshot(t.ids)
+    local slots,sizes,bag,slot=snapshot(t.ids)
     if not slots then
-      if t.wait>3 then B.StopSort(sizes) end
+      if t.wait>3 then
+        local reason=sizes
+        if bag then reason=reason.." "..L.slot:format(bag,slot) end
+        B.StopSort(reason)
+      end
       return
     end
     t.slots,t.sizes=slots,sizes

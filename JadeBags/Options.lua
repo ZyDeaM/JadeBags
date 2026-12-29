@@ -62,7 +62,7 @@ close:SetSize(32,32)
 close:SetPoint("TOPRIGHT",-16,-16)
 local currentProfile=label(P,"",16,400,128,C.text)
 note(P,L.profile,16,376,128)
-note(P,"v0.11.1",16,440,128)
+note(P,"v0.11.3",16,440,128)
 local pages,nav,updates={},{},{}
 local selected="general"
 local titles={general=L.general,look=L.look,theme=L.theme,iconTab=L.iconTab,services=L.services,org=L.org,rulesTitle=L.groups}

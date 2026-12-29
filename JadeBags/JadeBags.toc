@@ -2,7 +2,7 @@
 ## Title: |cff70dfbdJadeBags|r
 ## Author: ZyDeaM
 ## Notes: Local inventory, character records and bank views for WoW 5.4.8
-## Version: 0.11.1
+## Version: 0.11.3
 ## OptionalDeps: Pawn, ElvUI
 ## SavedVariables: JADEBAGS_548_CONFIG, JADELEDGER_548_CONFIG, JADELEDGER_548_DATA, JADELEDGER_548_SUMMARIES
 ## SavedVariablesPerCharacter: JADEBAGS_548_PROFILE, JADEBAGS_548_LOCKS

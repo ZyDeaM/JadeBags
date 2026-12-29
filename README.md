@@ -12,7 +12,7 @@ JadeBags brings your bags and bank into one window. Group items by category or a
 
 ## Installation
 
-1. Download **JadeBags.zip** or **JadeBags-0.11.1.zip** from [Releases](https://github.com/ZyDeaM/JadeBags/releases).
+1. Download [**JadeBags.zip**](https://github.com/ZyDeaM/JadeBags/releases/latest/download/JadeBags.zip).
 2. Extract the **JadeBags** folder into `Interface\AddOns`.
 3. Restart the game. If you use ElvUI, disable its **Bags** module.
 

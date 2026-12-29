@@ -7,7 +7,7 @@ local function term(names,fn)
 end
 term("junk,basura",function(i) return i.quality==0 end)
 term("gear,equipment,equipo",function(i) return (i.equip or "")~="" and i.equip~="INVTYPE_BAG" end)
-term("pet,mascota",function(i) return i.itemID==82800 end)
+term("pet,mascota",function(i) return i.itemID==T.Constants.BattlePetCageID end)
 term("set,conjunto",function(i) return i.setName~=nil end)
 term("upgrade,mejora",function(i) return i.upgrade or false end)
 term("locked,bloqueado",function(i) return i.pinned or i.locked or false end)
@@ -27,11 +27,18 @@ function T.Search.GetKeywords() local out={} for k in pairs(terms) do out[k]=tru
 Q.GetKeywords=T.Search.GetKeywords
 Q.Constants={KeywordGroupOrder={"quality","type","level"}}
 function Q.GetClassSubClass(i)
+  -- Pet cages have a battlepet:species:level:quality:... link. GetItemInfo
+  -- cannot resolve it, and two pets must never be merged into a stack.
+  if i.itemLink and i.itemLink:find("battlepet:",1,true) then
+    i.itemID=T.Constants.BattlePetCageID
+    i.name=i.itemLink:match("%[(.-)%]") or i.name or tostring(i.itemID)
+    local quality=i.itemLink:match("battlepet:%d+:%d+:(%d+)")
+    i.quality=tonumber(quality) or i.quality
+    i.stack=1
+    return
+  end
   if i.itemID then
     local name,link,q,level,req,kind,sub,stack,equip,tex,price=GetItemInfo(i.itemLink or i.itemID)
-    if i.itemLink and i.itemLink:find("battlepet:",1,true) then
-      name=i.itemLink:match("%[(.-)%]") or name
-    end
     i.name=name or i.name or (i.itemLink or ""):match("%[(.-)%]") or tostring(i.itemID)
     i.kind,i.sub,i.equip=kind or i.kind,sub or i.sub,equip or i.equip
     i.level,i.required,i.stack=level or i.level,req or i.required,stack or i.stack

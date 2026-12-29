@@ -54,7 +54,7 @@ B.L={
   hotkeys=label("Bag hotkeys on","Atajos activos"),original=label("Default hotkeys restored","Atajos originales"),
   toggle=label("Toggle bags","Abrir o cerrar bolsas"),
   locked=label("Some items are locked.","Hay objetos bloqueados."),
-  pending=label("Waiting for item data.","Esperando datos de objetos."),
+  pending=label("Sorting stopped. Item data unavailable.","Ordenación detenida. Faltan datos del objeto."),
   cancelled=label("Sorting cancelled.","Orden cancelado."),
   changed=label("Inventory changed. Check your stacks.","Cambió el inventario. Revisa las pilas."),
   capacity=label("Bag capacity changed.","Cambió la capacidad."),
