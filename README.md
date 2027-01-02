@@ -24,6 +24,7 @@ Type `/jb` or `/jadebags` to open settings.
 
 - **Switch views** with the icon beside the broom.
 - **Browse characters** with the group icon. Search by name or realm, then select a character to see their last recorded inventory. Click the single character icon to return to your bags.
+- **Remove a saved character** under **Settings → All Characters**. Select **Remove**, check the name and realm, then choose **Delete data**. This clears the character's local records in JadeBags. Logging in with that character creates a new record.
 - **Find items** by typing in the search box. Other items dim and stay in place. Choose **Clear filters** from the JadeBags logo menu to reset the search and bag filters.
 - **Sort and stack** with the broom. Right-click it to choose the sort order. Alt-click a slot to protect it from dragging and sorting.
 - **Track currencies** by clicking the coin stack and Shift-clicking a currency. Hover over your gold to see balances by character.

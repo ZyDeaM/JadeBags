@@ -14,6 +14,15 @@ function api.GetCurrentGuild() return state.GuildCache.currentGuild end
 function api.GetCharacter(k) return JADELEDGER_548_DATA.Characters[k] end
 function api.GetGuild(k) return JADELEDGER_548_DATA.Guilds[k] end
 function api.GetAllCharacters() return keys(JADELEDGER_548_DATA.Characters) end
+function api.RemoveCharacter(key,expected)
+  local active=api.GetCurrentCharacter()
+  if not api.IsReady() or not active or key==active or not expected or api.GetCharacter(key)~=expected then
+    return false
+  end
+  JADELEDGER_548_SUMMARIES.Characters[key]=nil
+  JADELEDGER_548_DATA.Characters[key]=nil
+  return true
+end
 function api.GetAllGuilds() return keys(JADELEDGER_548_DATA.Guilds) end
 function api.GetCurrencyInfo(id) return state.Tracking.GetCurrencyTooltipData(id) end
 function api.GetInventoryInfo(link,realm,faction)

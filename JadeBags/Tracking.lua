@@ -6,14 +6,16 @@ local dirty,open={},{}
 S.Open548=open
 local remaining,retries=0,0
 local function fire(...) T.CallbackRegistry:TriggerEvent(...) end
-local function item(link,texture,count,quality,id,name)
+local function item(link,texture,count,quality,id,name,previous)
   if not link and not texture and not id and not name then return {} end
   id=id or tonumber((link or ""):match("item:(%d+)")) or ((link or ""):find("battlepet:",1,true) and 82800 or nil)
   if not id and not link and name then
     local _,cached=GetItemInfo(name)
     if cached then link=cached id=tonumber(cached:match("item:(%d+)")) end
   end
-  return {itemLink=link,itemID=id,itemCount=count or 1,iconTexture=texture,quality=quality,name=name}
+  local v={itemLink=link,itemID=id,itemCount=count or 1,iconTexture=texture,quality=quality,name=name}
+  S.Search.Capture(v,previous)
+  return v
 end
 local fresh,held={},nil
 -- Match decreases with increases before flagging loot. A sort, split or drag
@@ -83,7 +85,7 @@ local function scanContainers(source,ids)
     for slot=1,size do
       local tex,n,locked,q,readable,loot,link=GetContainerItemInfo(id,slot)
       link=link or GetContainerItemLink(id,slot)
-      local v=item(link,tex,n,q,GetContainerItemID(id,slot))
+      local v=item(link,tex,n,q,GetContainerItemID(id,slot),nil,old and old[slot])
       if tex and (not v.itemID or not v.itemLink) then dirty.retry=true end
       v.locked,v.hasLoot,v.readable=locked,loot,readable
       if v.itemID and GetContainerItemQuestInfo and source=="bags" then
@@ -327,6 +329,7 @@ f:SetScript("OnEvent",function(_,event,arg)
     fire("Open548",area)
   elseif event=="PLAYER_GUILD_UPDATE" then guildName()
   elseif map[event]=="info" then
+    if event=="GET_ITEM_INFO_RECEIVED" then S.Search.ItemReceived(arg) end
     if arg then dirty.info=true end
   else
     dirty[map[event]]=true
@@ -341,12 +344,17 @@ f:SetScript("OnEvent",function(_,event,arg)
   if dirty.guild then T.GuildCache.isUpdatePending=true end
 end)
 f:SetScript("OnUpdate",function(_,elapsed)
-  if not me or not next(dirty) then return end
+  if not me then return end
+  if S.Search.LoadPending(elapsed) then dirty.info=true end
+  if not next(dirty) then return end
   remaining=remaining-elapsed
   if remaining<=0 then
     remaining=.09
-    dirty.info=nil
-    if not next(dirty) then fire("Refresh548") return end
+    if dirty.info then
+      dirty.info=nil
+      if not next(dirty) then fire("Refresh548",{info=true}) return end
+      dirty.info=true
+    end
     flush()
   end
 end)

@@ -26,6 +26,77 @@ end
 function T.Search.GetKeywords() local out={} for k in pairs(terms) do out[k]=true end return out end
 Q.GetKeywords=T.Search.GetKeywords
 Q.Constants={KeywordGroupOrder={"quality","type","level"}}
+-- Keep item facts on the owner's slot. Never save a rendered row (owner,
+-- highlights, Pawn results and pin state belong to the current view).
+local waiting,requested={},{}
+local function itemFacts(v)
+  local name,link,quality,level,req,kind,sub,stack,equip=GetItemInfo(v.itemLink or v.itemID)
+  if (not kind or kind=="") and v.itemLink then
+    name,link,quality,level,req,kind,sub,stack,equip=GetItemInfo(v.itemID)
+  end
+  if not kind or kind=="" then return false end
+  v.kind,v.sub,v.equip=kind,sub,equip
+  v.level,v.required=level,req
+  v.quality=quality or v.quality
+  if not v.itemLink or not v.itemLink:find("[",1,true) then v.name=name or v.name end
+  return true
+end
+function Q.Capture(v,previous)
+  local id=v.itemID
+  if not id or v.kind or (v.itemLink and v.itemLink:find("battlepet:",1,true)) then return end
+  if previous and previous.kind and previous.itemID==id and previous.itemLink==v.itemLink then
+    v.kind,v.sub,v.equip=previous.kind,previous.sub,previous.equip
+    v.level,v.required,v.quality=previous.level,previous.required,previous.quality or v.quality
+    v.name=v.name or previous.name
+    return
+  end
+  local batch=waiting[id]
+  if not batch and (itemFacts(v) or requested[id]) then return end
+  -- Several stacks may need the same ID. Weak keys let discarded scans and
+  -- removed characters disappear without being retained by this queue.
+  if not batch then
+    batch={slots=setmetatable({},{__mode="k"}),delay=0,attempts=0}
+    waiting[id]=batch
+  end
+  batch.slots[v]=true
+  return true
+end
+function Q.ItemReceived(id)
+  local batch=waiting[id]
+  if batch then batch.delay=0 end
+end
+local loader
+function Q.LoadPending(elapsed)
+  if not next(waiting) then return end
+  local changed,budget=false,5
+  for id,batch in pairs(waiting) do
+    batch.delay=batch.delay-elapsed
+    if batch.delay<=0 and budget>0 then
+      budget=budget-1
+      local unresolved=false
+      for v in pairs(batch.slots) do
+        if v.kind or itemFacts(v) then batch.slots[v]=nil changed=true
+        else unresolved=true end
+      end
+      if not unresolved or batch.attempts>=3 then
+        waiting[id]=nil
+        changed=true
+      else
+        if not requested[id] then
+          requested[id]=true
+          loader=loader or CreateFrame("GameTooltip","JadeLedger548ItemLoader",UIParent,"GameTooltipTemplate")
+          loader:SetOwner(UIParent,"ANCHOR_NONE")
+          loader:ClearLines()
+          pcall(loader.SetHyperlink,loader,"item:"..id)
+          loader:Hide()
+        end
+        batch.attempts=batch.attempts+1
+        batch.delay=.5*batch.attempts
+      end
+    end
+  end
+  return changed
+end
 function Q.GetClassSubClass(i)
   -- Pet cages have a battlepet:species:level:quality:... link. GetItemInfo
   -- cannot resolve it, and two pets must never be merged into a stack.

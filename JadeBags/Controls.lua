@@ -48,6 +48,9 @@ function B.Show(source,owner,query,nativeOpen)
   B.SetSource(source or "bags",owner or A.GetCurrentCharacter())
 end
 function B.Toggle()
+  -- A reload in combat leaves no prepared inventory yet. Let Blizzard
+  -- handle this opening until the first PLAYER_REGEN_ENABLED.
+  if not W:IsShown() and B.NeedNativeBags() and ToggleAllBags then return ToggleAllBags() end
   if W:IsShown() then W:Hide() else B.Show("bags",nil,"") end
 end
 trigger:SetScript("OnClick",B.Toggle)
@@ -61,6 +64,7 @@ trigger:RegisterEvent("BAG_UPDATE_COOLDOWN")
 trigger:SetScript("OnEvent",function(_,e)
   if e=="PLAYER_LOGIN" then
     B.Profile()
+    B.PrepareBags()
     B.character=A.GetCurrentCharacter()
     B.Position()
     bindings()

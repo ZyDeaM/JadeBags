@@ -18,7 +18,7 @@ local white="Interface\\Buttons\\WHITE8X8"
 U.path=path
 -- Original 4 x 4 atlas. Each cell has its own transparent gutter.
 local icons={SingleView=10,CategoriesView=14,Character=9,Chest=0,Guild=1,All_Characters=2,Sorting=3,Cog=4,[5]=5,[10]=6,Search=7,["?"]=8,Currency="Currency",Bags="Logo"}
-local navArt={4,10,11,12,13,3,14}
+local navArt={4,10,11,12,13,3,14,2}
 function U.emblem(tex,id)
   local x,y=id%4,math.floor(id/4)
   tex:SetTexture(path.."Emblems")

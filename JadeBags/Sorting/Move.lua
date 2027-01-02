@@ -116,9 +116,11 @@ local function plan(slots,mode)
   return rounds
 end
 function B.StopSort(reason)
-  if task and reason then B.Print(reason) end
+  if not task then return end
+  if reason then B.Print(reason) end
   task=nil
   if B.SortStatus then B.SortStatus(false) end
+  B.SyncSlotGuards()
   worker:SetScript("OnUpdate",nil)
 end
 local function safe()
@@ -204,4 +206,5 @@ function B.StartSort()
     wait=0,delay=0,round=1,index=1}
   worker:SetScript("OnUpdate",step)
   if B.SortStatus then B.SortStatus(true) end
+  B.SyncSlotGuards()
 end

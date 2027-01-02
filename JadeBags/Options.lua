@@ -62,10 +62,10 @@ close:SetSize(32,32)
 close:SetPoint("TOPRIGHT",-16,-16)
 local currentProfile=label(P,"",16,400,128,C.text)
 note(P,L.profile,16,376,128)
-note(P,"v0.11.3",16,440,128)
+note(P,"v0.12.0",16,440,128)
 local pages,nav,updates={},{},{}
 local selected="general"
-local titles={general=L.general,look=L.look,theme=L.theme,iconTab=L.iconTab,services=L.services,org=L.org,rulesTitle=L.groups}
+local titles={general=L.general,look=L.look,theme=L.theme,iconTab=L.iconTab,services=L.services,org=L.org,rulesTitle=L.groups,characters=L.ownerPanel}
 local palette=U.palette()
 local function update()
   palette=U.palette()
@@ -102,7 +102,7 @@ local function apply()
 end
 local function selectPage(id)
   selected=pages[id] and id or "general"
-  title:SetText(titles[selected])
+  title:SetText(selected=="characters" and L.savedCharacters or titles[selected])
   for key,p in pairs(pages) do
     local btn=nav[key]
     local active=key==selected
@@ -111,12 +111,12 @@ local function selectPage(id)
   end
   update()
 end
-for n,id in ipairs({"general","look","theme","iconTab","services","org","rulesTitle"}) do
+for n,id in ipairs({"general","look","theme","iconTab","services","org","rulesTitle","characters"}) do
   local key=id
   local b=U.hit(P,144,32,function() selectPage(key) end,"JadeBags548Tab"..id)
   b:RegisterForClicks("LeftButtonUp")
   nav[key]=b
-  b:SetPoint("TOPLEFT",8,-64-(n-1)*40)
+  b:SetPoint("TOPLEFT",8,-56-(n-1)*40)
   b.bg=selection(b)
   b.icon=U.navArt(b,n)
   b.icon:SetPoint("LEFT",6,0)
@@ -125,6 +125,81 @@ for n,id in ipairs({"general","look","theme","iconTab","services","org","rulesTi
   page:SetPoint("TOPLEFT",184,-64)
   page:SetSize(528,384)
   pages[key]=page
+end
+
+do
+  local page,A=pages.characters,B.api
+  local list=CreateFrame("Frame",nil,page)
+  local ask=CreateFrame("Frame",nil,page)
+  list:SetAllPoints()
+  ask:SetAllPoints()
+  local rows,limit,number={},7,1
+  local key,record
+  local function cancel()
+    key,record=nil,nil
+    ask:Hide()
+  end
+  page:SetScript("OnHide",cancel)
+  P:HookScript("OnHide",cancel)
+  note(list,L.removeInfo,0,0,528,40)
+  local question=label(ask,"",0,8,528,C.strong,nil,48)
+  note(ask,L.removeHint,0,56,528,40)
+  U.action(ask,L.cancelRemove,0,-112,104,function() cancel() update() end,"primary","JadeBags548ForgetCancel")
+  U.action(ask,L.deleteData,120,-112,120,function()
+    local target=key
+    local removed=A.RemoveCharacter(target,record)
+    cancel()
+    if removed then
+      if B.character==target then B.SetSource("bags",A.GetCurrentCharacter())
+      else B.Refresh() end
+    end
+    update()
+  end,"danger","JadeBags548ForgetConfirm")
+  for i=1,limit do
+    local y=56+(i-1)*36
+    local row={}
+    rows[i]=row
+    row.name=label(list,"",0,y,400,C.text,nil,32)
+    row.current=label(list,L.currentCharacter,408,y,120,C.muted,nil,32,"CENTER")
+    row.remove=U.action(list,L.removeShort,408,-y,120,function()
+      if not row.key or row.key==A.GetCurrentCharacter() then return end
+      key,record=row.key,A.GetCharacter(row.key)
+      update()
+    end,"danger","JadeBags548Forget"..i)
+  end
+  local count=note(list,"",0,340,192)
+  local function turn(delta)
+    number=number+delta
+    update()
+  end
+  local prev=U.action(list,L.previous,208,-336,152,function() turn(-1) end,nil,"JadeBags548CharactersPrev")
+  local nextPage=U.action(list,L.next,368,-336,160,function() turn(1) end,nil,"JadeBags548CharactersNext")
+  list:EnableMouseWheel(true)
+  list:SetScript("OnMouseWheel",function(_,delta) turn(delta>0 and -1 or 1) end)
+  updates[#updates+1]=function()
+    if selected~="characters" then cancel() return end
+    local player=A.GetCurrentCharacter()
+    if record and key~=player and A.GetCharacter(key)==record then
+      question:SetText(L.removeAsk:format(key))
+      list:Hide() ask:Show()
+      return
+    end
+    cancel()
+    list:Show()
+    local keys=A.GetAllCharacters()
+    local last=math.max(1,math.ceil(#keys/limit))
+    number=math.max(1,math.min(number,last))
+    for i,row in ipairs(rows) do
+      local id=keys[(number-1)*limit+i]
+      row.key=id
+      row.name:SetText(id and JadeLedger.internal.CharacterLabel(id) or "")
+      if id and id==player then row.current:Show() else row.current:Hide() end
+      if id and id~=player then row.remove:Show() else row.remove:Hide() end
+    end
+    count:SetText(last>1 and number.." / "..last or "")
+    if number>1 then prev:Show() else prev:Hide() end
+    if number<last then nextPage:Show() else nextPage:Hide() end
+  end
 end
 
 local function toggle(p,x,y,w,text,fn,id)
@@ -653,7 +728,7 @@ updates[#updates+1]=function()
   remove.label:SetText(confirm and L.confirm or L.removeShort)
   previewMatches()
 end
-P:SetScript("OnHide",function()
+P:HookScript("OnHide",function()
   if confirm then changed() end
   confirm=false confirmLocks=false
   name:ClearFocus() expr:ClearFocus() newName:ClearFocus()

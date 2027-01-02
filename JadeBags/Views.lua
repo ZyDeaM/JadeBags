@@ -55,6 +55,7 @@ function B.Collect(unfiltered,scope)
   local upgrades={}
   local function add(v,owner,source,id,slot,label)
     local i={}
+    i.loading=Q.Capture(v)
     for k,x in pairs(v) do i[k]=x end
     i.owner,i.source,i.bagID,i.slot,i.label=owner,source,id,slot,label
     i.live=live
@@ -68,7 +69,11 @@ function B.Collect(unfiltered,scope)
       free=free+1
       if query=="" then empty[#empty+1]=i end
     else
-      Q.GetClassSubClass(i)
+      if not live and i.itemLink and i.iconTexture and (i.kind or i.loading) then
+        i.name=i.itemLink:match("%[(.-)%]") or i.name or tostring(i.itemID)
+      else
+        Q.GetClassSubClass(i)
+      end
       Q.Inspect(i,v)
       local c=source~="guild" and A.GetCharacter(owner)
       i.setName=c and c.sets and c.sets[i.itemID] or nil
@@ -156,7 +161,9 @@ function B.Rows(items)
     local name,section
     if B.source=="all" then name=v.owner.."  /  "..B.labels[v.source] section="main"
     elseif B.source=="guild" then name=v.label or (L.tab.." "..v.bagID) section="main"
-    else name,section=category(v) end
+    else name,section=category(v)
+      if name==L.other and v.loading then name=L.itemLoading end
+    end
     local b=buckets[section] or {order={}}
     buckets[section]=b
     local key=":"..name

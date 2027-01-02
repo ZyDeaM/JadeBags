@@ -1,6 +1,8 @@
 local _,B=...
 local U,L=B.UI,B.L
 local W,slots,active
+local capacity,waiting={},false
+local updateGuard
 local function valid(f)
   local v=f.data
   if not v or not v.live or not B.IsLive() or B.source~=v.source then return false end
@@ -26,17 +28,40 @@ local function newGlow(f)
   end
   f.newGlow:Show()
 end
+-- FrameXML's 5.4.8 OnEnter writes a shared newItemTexture global. Build
+-- the tooltip directly so an addon refresh never writes that global.
+local function bagTip(f,v,motion)
+  if motion and C_NewItems and C_NewItems.RemoveNewItem then
+    C_NewItems.RemoveNewItem(v.bagID,v.slot)
+  end
+  local _,cost,species,level,quality,hp,power,speed,name=GameTooltip:SetBagItem(v.bagID,v.slot)
+  if species and species>0 then
+    BattlePetToolTip_Show(species,level,quality,hp,power,speed,name)
+    return
+  elseif BattlePetTooltip then BattlePetTooltip:Hide() end
+  local repair=InRepairMode() and cost and cost>0
+  if repair then
+    GameTooltip:AddLine(REPAIR_COST,"",1,1,1)
+    SetTooltipMoney(GameTooltip,cost)
+  end
+  if IsModifiedClick("DRESSUP") and f.hasItem then ShowInspectCursor()
+  elseif not repair and MerchantFrame and MerchantFrame:IsShown() and MerchantFrame.selectedTab==1 then
+    ShowContainerSellCursor(v.bagID,v.slot)
+  elseif f.readable then ShowInspectCursor()
+  else ResetCursor() end
+end
 local function tooltip(f,motion)
   local v=f.data
   if not v then return end
-  GameTooltip:SetOwner(f,"ANCHOR_RIGHT")
+  local right=f:GetRight()
+  GameTooltip:SetOwner(f,right and right>=GetScreenWidth()/2 and "ANCHOR_LEFT" or "ANCHOR_RIGHT")
   if v.bundle then
     GameTooltip:SetText(v.bundle.." "..L.stacked)
     GameTooltip:AddLine(L.expand,1,.8,.3)
     GameTooltip:Show()
     return
   end
-  if v.live and not valid(f) then GameTooltip:Hide() return end
+  if v.live and not valid(f) then updateGuard(f) GameTooltip:Hide() return end
   -- Only a real pointer entry acknowledges loot, never a tooltip refresh.
   if motion and v.live and v.source=="bags" and v.fresh and JadeLedger.MarkSeen548
       and JadeLedger.MarkSeen548(v.bagID,v.slot,v.itemID) then
@@ -48,14 +73,15 @@ local function tooltip(f,motion)
   end
   if v.live then
     if v.bagID==-1 then GameTooltip:SetInventoryItem("player",BankButtonIDToInvSlotID(v.slot,false))
-    else ContainerFrameItemButton_OnEnter(f) end
+    else bagTip(f,v,motion) end
   elseif v.itemLink then GameTooltip:SetHyperlink(v.itemLink)
   elseif v.currencyLink then GameTooltip:SetHyperlink(v.currencyLink)
   else GameTooltip:SetText(v.name or L.empty,1,1,1) end
   if v.setName then GameTooltip:AddLine(v.setName,.4,1,.5) end
   if v.currencyID then JadeLedger.Tooltips.AddCurrencyLines(GameTooltip,v.currencyID) end
   if v.live then
-    GameTooltip:AddLine(L.slot:format(v.bagID,v.slot).." · "..(v.pinned and L.unpin or L.pin),.45,.85,.78)
+    local hint=f.pendingUse and (GetLocale():sub(1,2)=="es" and "Disponible al salir de combate" or "Available after combat") or (v.pinned and L.unpin or L.pin)
+    GameTooltip:AddLine(L.slot:format(v.bagID,v.slot).." · "..hint,.45,.85,.78)
   else
     GameTooltip:AddLine(v.owner.." · "..B.labels[v.source].." · "..L.read,.55,.85,.92)
     if v.expires then GameTooltip:AddLine(L.expires.." "..date("%d/%m %H:%M",v.expires),1,.7,.2) end
@@ -69,6 +95,7 @@ local function guardClick(self)
   local f=self:GetParent()
   local v=f.data
   if not v then return end
+  if B.IsSorting() then B.StopSort() return end
   if v.bundle then
     B.expandedEmpty=true
     B.Refresh()
@@ -78,7 +105,6 @@ local function guardClick(self)
   end
 end
 local function enter(self,motion) tooltip(self,motion~=false) end
-local updateGuard
 local function guardEnter(self,motion)
   local f=self:GetParent()
   if not IsAltKeyDown() then updateGuard(f) end
@@ -123,11 +149,14 @@ end
 updateGuard=function(f)
   local v=f.data
   if not v or not v.live then return end
-  if v.pinned and v.source=="bags" and not v.empty and not IsAltKeyDown() and valid(f) then
-    if not f.pinUse then f.pinUse=pinnedUse(f) end
-    f.pinUse:Show()
+  if f.placeholder then return end
+  f.pendingUse=nil
+  local blocked=B.IsSorting() or v.bundle or IsAltKeyDown() or not valid(f)
+  if not blocked and v.pinned and v.source=="bags" and not v.empty then
+    if not f.pinUse and not InCombatLockdown() then f.pinUse=pinnedUse(f) end
+    if f.pinUse then f.pinUse:Show() else waiting=true f.pendingUse=true end
   elseif f.pinUse then f.pinUse:Hide() end
-  if v.bundle or v.pinned or IsAltKeyDown() or not valid(f) then
+  if blocked or v.pinned then
     if not f.guard then
       local guard=CreateFrame("Button",nil,f)
       f.guard=guard
@@ -147,9 +176,12 @@ updateGuard=function(f)
     f:Enable()
   end
 end
-local function onPress(f)
-  B.StopSort()
-  updateGuard(f)
+-- While items are being moved, a click cancels the sort on the guard.
+-- Once idle, the original button has no addon mouse-down or pre-click code.
+function B.SyncSlotGuards()
+  if W and W:IsShown() then
+    for _,f in pairs(active) do updateGuard(f) end
+  end
 end
 -- Some clients lose the Alt key-up event during a task switch. Poll only
 -- the modifier bit while open. Reconcile native buttons on transitions.
@@ -158,16 +190,58 @@ function B.SyncAlt()
   local down=not not IsAltKeyDown()
   if down==lastAlt then return end
   lastAlt=down
-  for _,f in pairs(active) do updateGuard(f) end
+  B.SyncSlotGuards()
+end
+-- Keep only the most recent local failure. The tooltip owner is a hint,
+-- not proof of the item that triggered the event. Never retry an action.
+local function recordBlock(event,action)
+  if not JADEBAGS_548_CONFIG then return end
+  local info={event=event,action=action,combat=not not InCombatLockdown(),
+    sorting=B.IsSorting(),source=B.source,taint={}}
+  JADEBAGS_548_CONFIG.lastBlock=info
+  if W:IsShown() then
+    local focus=GetMouseFocus and GetMouseFocus()
+    for _,f in pairs(active) do
+      if f.data and f.data.live and (focus==f or (f.pinUse and focus==f.pinUse)
+          or GameTooltip:IsOwned(f)) then
+        local v=f.data
+        info.hover={bag=v.bagID,slot=v.slot,id=v.itemID,pinned=not not v.pinned,valid=valid(f),
+          prepared=not not f.prepared,pinButton=focus~=nil and focus==f.pinUse}
+        break
+      end
+    end
+  end
+  if issecurevariable then
+    for _,key in ipairs({"IsModifiedClick","ContainerFrameItemButton_OnClick",
+        "MerchantFrame_ResetRefundItem","MerchantFrame","UseContainerItem","GetContainerItemInfo"}) do
+      local secure,owner=issecurevariable(key)
+      if not secure then info.taint[key]=owner or "unknown" end
+    end
+  end
 end
 function B.InitSlots(window)
   W=window
   slots,active={},{}
   -- Block stale targets immediately, including the gap before the cache refresh.
-  for _,event in ipairs({"MODIFIER_STATE_CHANGED","BAG_UPDATE","PLAYERBANKSLOTS_CHANGED","BANKFRAME_CLOSED"}) do
+  for _,event in ipairs({"MODIFIER_STATE_CHANGED","BAG_UPDATE","PLAYERBANKSLOTS_CHANGED","BANKFRAME_CLOSED","PLAYER_ENTERING_WORLD","PLAYER_REGEN_ENABLED"}) do
     W:RegisterEvent(event)
   end
-  W:HookScript("OnEvent",function(_,event,arg)
+  W:RegisterEvent("ADDON_ACTION_FORBIDDEN")
+  W:RegisterEvent("ADDON_ACTION_BLOCKED")
+  W:HookScript("OnEvent",function(_,event,arg,action)
+    if event=="ADDON_ACTION_FORBIDDEN" or event=="ADDON_ACTION_BLOCKED" then
+      if arg=="JadeBags" then recordBlock(event,action) end
+      return
+    end
+    if event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_REGEN_ENABLED" then
+      local retry=waiting
+      B.PrepareBags()
+      if retry and not waiting then B.Refresh() end
+      return
+    elseif event=="BAG_UPDATE" and arg and arg>=0 and arg<=4 and B.cfg and
+        GetContainerNumSlots(arg)>(capacity[arg] or 0) then
+      B.PrepareBags(arg)
+    end
     if not W:IsShown() then return end
     if event=="MODIFIER_STATE_CHANGED" then
       if arg=="LALT" or arg=="RALT" then
@@ -179,8 +253,8 @@ function B.InitSlots(window)
     end
   end)
 end
-local function makeSlot(key,v)
-  local holder=CreateFrame("Frame",nil,W)
+local function makeSlot(key,v,parent)
+  local holder=CreateFrame("Frame",nil,parent or W)
   local name="JadeBags548"..key
   local live=v.live
   local template="ItemButtonTemplate"
@@ -188,6 +262,10 @@ local function makeSlot(key,v)
     template=v.bagID==-1 and "BankItemButtonGenericTemplate" or "ContainerFrameItemButtonTemplate"
   end
   local f=CreateFrame("Button",name,holder,template)
+  if live then
+    holder:SetID(v.bagID)
+    f:SetID(v.slot)
+  end
   f:ClearAllPoints()
   f:SetPoint("CENTER")
   f.holder=holder
@@ -244,7 +322,6 @@ local function makeSlot(key,v)
   f:SetScript("OnEnter",enter)
   f.UpdateTooltip=function(self) tooltip(self,false) end
   if live then
-    f:HookScript("OnMouseDown",onPress)
     if v.bagID~=-1 then _G[name.."NewItemTexture"]:Hide() end
     _G[name.."IconQuestTexture"]:Hide()
   else
@@ -257,8 +334,67 @@ local function makeSlot(key,v)
   return f
 end
 
+local function liveKey(bag,slot)
+  if bag==-1 then return "Bank"..slot end
+  return bag==0 and "Live"..slot or "Live"..bag.."_"..slot
+end
+
+-- Initialize the actual XML buttons, including empty slots, before combat.
+-- Keep them visible for a frame off-screen without opening the bag window.
+local staging,queue
+local function attach(f)
+  f.holder:Hide()
+  f.holder:ClearAllPoints()
+  f.holder:SetParent(W)
+  if f.pinUse then f.pinUse:Hide() end
+  f.prepared=true
+end
+local function finishPrep(self)
+  if not self.drawn then self.drawn=true return end
+  self:SetScript("OnUpdate",nil)
+  for _,f in ipairs(queue) do
+    if not f.prepared then attach(f) end
+  end
+  queue=nil
+  self:Hide()
+end
+function B.PrepareBags(only)
+  if not B.cfg or not JADEBAGS_548_LOCKS then return end
+  if InCombatLockdown() then waiting=true return end
+  if not only then waiting=false end
+  for bag=only or 0,only or 4 do
+    local count=GetContainerNumSlots(bag) or 0
+    for slot=(capacity[bag] or 0)+1,count do
+      local key=liveKey(bag,slot)
+      if not slots[key] then
+        if not staging then
+          staging=CreateFrame("Frame",nil,UIParent)
+          staging:SetSize(36,36)
+          staging:SetPoint("TOPLEFT",UIParent,"TOPRIGHT",64,0)
+        end
+        if not queue then
+          queue={}
+          staging:Show()
+          staging:SetScript("OnUpdate",finishPrep)
+        end
+        staging.drawn=nil
+        local f=makeSlot(key,{live=true,bagID=bag,slot=slot},staging)
+        f.holder:SetSize(36,36)
+        f.holder:SetPoint("CENTER")
+        f:SetSize(36,36)
+        if B.Locked(bag,slot) then f.pinUse=pinnedUse(f) end
+        slots[key]=f
+        queue[#queue+1]=f
+      end
+    end
+    capacity[bag]=math.max(capacity[bag] or 0,count)
+  end
+end
+function B.NeedNativeBags()
+  return InCombatLockdown() and (capacity[0] or 0)==0
+end
 local function cooldown(f,v)
-  if not v.live then return end
+  if not v.live or f.placeholder then return end
   local cd=_G[f:GetName().."Cooldown"]
   if v.bagID>=0 and v.itemID then
     local start,duration,enable=GetContainerItemCooldown(v.bagID,v.slot)
@@ -319,10 +455,22 @@ function B.Place(index,v,x,y)
   -- A native button keeps its physical address across sorting and pagination.
   local k
   if not v.live then k="Saved"..index
-  elseif v.bagID==-1 then k="Bank"..v.slot
-  elseif v.bagID==0 then k="Live"..v.slot
-  else k="Live"..v.bagID.."_"..v.slot end
-  local f=slots[k] or makeSlot(k,v)
+  else k=liveKey(v.bagID,v.slot) end
+  local f=slots[k]
+  if not f and v.live and InCombatLockdown() then
+    -- Never manufacture a live click target during lockdown. A new slot
+    -- is read-only until the first refresh after combat.
+    waiting=true
+    k="Pending"..k
+    f=slots[k] or makeSlot(k,{live=false})
+    f.placeholder,f.pendingUse=true,true
+    f:RegisterForClicks()
+    f:SetScript("OnClick",nil)
+  elseif not f then
+    f=makeSlot(k,v)
+  elseif staging and f.holder:GetParent()==staging then
+    attach(f)
+  end
   local c=B.cfg
   local old=f.data
   slots[k],active[k],f.used,f.data=f,f,true,v
@@ -336,7 +484,7 @@ function B.Place(index,v,x,y)
     f:SetSize(c.icons,c.icons)
     f.size=c.icons
   end
-  if not old or old.bagID~=v.bagID or old.slot~=v.slot then
+  if not v.live and (not old or old.bagID~=v.bagID or old.slot~=v.slot) then
     f.holder:SetID(v.bagID or 0)
     f:SetID(v.slot)
   end
